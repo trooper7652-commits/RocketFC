@@ -30,3 +30,16 @@ tools/sim/build/
 # tools/hil generated traces and hil_ctl session logs (regenerate with tools/hil/make_trace.py)
 tools/hil/traces/
 tools/hil/sessions/
+
+# Native CAD and slicer projects carry machine details inside them: never commit them here
+*.ipt
+*.iam
+*.ipn
+*.idw
+*.3mf
+OldVersions/
+# price and order details
+*Bill of Materials*.pdf
+# KiCad per-machine state
+*.kicad_prl
+.history/
