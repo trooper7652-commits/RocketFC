@@ -360,3 +360,44 @@ You are responsible for complying with your local regulations.
 `cd tools/replay && make test`.*
 
 
+
+## Hardware
+
+RocketFC is a gimballed-motor (thrust-vector-controlled) model rocket. Native CAD files are not included; STEP and STL exports are.
+
+| Part | What it is |
+|---|---|
+| Flight computer | Teensy 4.1 on a hand-built board (KiCad project in `Electronics/`) |
+| Sensors | BMI088 accelerometer/gyro and MS5611 barometer, both on I2C (pins 18/19) |
+| Gimbal | Two printed rings (outer and inner) moved by two hobby servos, one per axis |
+| Parachute | Spring-ejected, held in by a latch on a third servo |
+| Legs | Four legs held up by a rubber band; a nichrome wire burns the band at landing |
+| Motors | AeroTech E18W for ascent and for the landing burn (see `docs/hardware.md`) |
+| Power | Two 2S LiPo packs: one for the computer and servos, one only for the pyro channels |
+| Body | Cardboard tube sections plus 3D-printed (PETG) structure, bulkheads and nose cone |
+
+Status as the repo records it: experimental. All landing results in this repo come from the simulator, plus bench and static tests. See `docs/safety.md`.
+
+## Docs
+
+| Document | Contents |
+|---|---|
+| [`docs/hardware.md`](docs/hardware.md) | Mechanical parts, electronics parts, motors, tools |
+| [`docs/wiring.md`](docs/wiring.md) | Pin-by-pin table, power layout, and every place the code and the schematic disagree |
+| [`docs/build.md`](docs/build.md) | Which STL to print, assembly order, bench checks before flight |
+| [`docs/software.md`](docs/software.md) | Toolchain, build and flash, PC tests, simulator, bench sim, log viewer |
+| [`docs/safety.md`](docs/safety.md) | The project's own limits, aborts, arming rules, and the safety statement |
+
+## Hardware files
+
+| Folder | Contents |
+|---|---|
+| `CAD/stl/` | Print files (STL). Several versions of some parts are kept; `docs/build.md` says which one to use |
+| `CAD/exports/` | STEP exports of the rocket assembly and of the flight-computer board. Native CAD files are not included; STEP and STL exports are |
+| `Electronics/` | KiCad project for the flight-computer board (schematic and board layout) and the wiring diagram |
+| `ThrustStand/` | Thrust-test stand firmware and wiring. `ThrustStand/early-sketch/` is the first single-file version |
+| `SensorServoBenchTest/` | Bench rig that checks IMU axes and servo directions on the real board, with a 3D viewer |
+| `docs/` | The five documents above, next to `docs/research/` |
+
+Full simulation study folders with raw results are in the
+[RocketFC-studies](https://github.com/trooper7652-commits/RocketFC-studies) repo. `studies/` here keeps the scripts and summaries.
