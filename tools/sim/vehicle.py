@@ -162,6 +162,23 @@ class VehicleConfig:
     ascent_casing_cg_from_nose_m: float = 0.0  # 0 = tail minus half the ascent .eng length
     ascent_casing_kick_ns: float = 0.0   # net impulse change from the eject, over the first 0.15 s
 
+    # ---- Cold-gas trim jet (trimjet study; off by default) -------------------
+    # One downward nozzle on a solenoid valve, +Z body force, NOT gimballed.
+    # trim_jet_thrust_n = 0 -> everything below is ignored and the flight is
+    # bit-identical to a build without this feature.
+    trim_jet_thrust_n: float = 0.0       # nominal thrust when open (N); 0 = no jet
+    trim_jet_mass_kg: float = 0.0        # jet hardware + full gas added to the rocket (kg)
+    trim_jet_gas_kg: float = 0.016       # gas carried (kg); <= 0 = unlimited (ideal bound)
+    trim_jet_isp_s: float = 45.0         # mdot = F / (isp * g0)
+    trim_jet_delay_s: float = 0.015      # valve command -> flow, open and close
+    trim_jet_fade: float = 0.3           # thrust falls linearly to (1-fade)*T as the gas runs out
+    trim_jet_arm_m: float = 0.0          # nozzle offset from the axis -> pitch torque F*arm
+    trim_jet_scale: float = 1.0          # TRUTH only: x thrust the plant makes (the law keeps the nominal); 0 = fails closed
+    trim_jet_delay_scale: float = 1.0    # TRUTH only: x valve delay in the plant
+    trim_jet_law: str = ""               # tools/sim/trimjet.py: always|predict|pre|predict_truth
+    trim_jet_param: float = 0.0          # law knob (pre: metres above ignition; 0 = default)
+    trim_jet_table: str = ""             # burn_table.h the `pre` law reads ("" = src/core)
+
     # ---- Gimbal / servo --------------------------------------------------
     # NOTE: firmware's own GIMBAL_MAX_RAD (software clamp) and the
     # SERVO_*_SIGN / *_CENTER_US / *_US_PER_GIMBAL_DEG mapping come from

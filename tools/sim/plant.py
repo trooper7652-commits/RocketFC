@@ -179,7 +179,20 @@ class Plant:
         # performance matches the validated replay/synth trajectory instead
         # of silently drifting from it if vcfg.mass_pad_kg (a [MEASURE]
         # placeholder) hasn't been reconciled with the placeholder motor yet.
-        self._pad_mass_kg = vcfg.mass_descent_kg + self.ascent_motor.prop_kg
+        self._pad_mass_kg = (vcfg.mass_descent_kg + self.ascent_motor.prop_kg +
+                             getattr(vcfg, "trim_jet_mass_kg", 0.0))
+
+        # Cold-gas trim jet (off unless trim_jet_thrust_n > 0). run.py sets
+        # jet_cmd each tick; _jet() turns it into a force along +Z body.
+        self._jet_t = (getattr(vcfg, "trim_jet_thrust_n", 0.0) *
+                       getattr(vcfg, "trim_jet_scale", 1.0))
+        self.jet_cmd = False
+        self.jet_f = 0.0           # N now
+        self.jet_used_kg = 0.0
+        self.jet_open_s = 0.0
+        self.jet_first_open_t = None
+        self._jet_hist = []        # [(t, cmd)] for the valve delay
+        self._jet_open = False
 
         # Casing eject (casing-eject study): the mass drop is in
         # mass_and_thrust(); _eject_casing() moves the CG and trims the inertia.
@@ -244,7 +257,28 @@ class Plant:
                 m -= self.landing_motor.mass_burned(tb / self._land_k)
             if self._eject_kg > 0 and tb >= 0.0:
                 m -= self._eject_kg
-        return max(m, 0.05), thrust
+        return max(m - self.jet_used_kg, 0.05), thrust
+
+    def _jet(self, t, dt):
+        """Valve delay, thrust fade with gas used, gas use. Sets self.jet_f."""
+        v = self.v
+        h = self._jet_hist
+        delay = v.trim_jet_delay_s * v.trim_jet_delay_scale
+        h.append((t, self.jet_cmd))
+        while len(h) > 1 and h[1][0] <= t - delay:
+            h.pop(0)
+        self._jet_open = h[0][1] if h[0][0] <= t - delay else False
+        gas = v.trim_jet_gas_kg
+        f = 0.0
+        if self._jet_open and (gas <= 0 or self.jet_used_kg < gas):
+            fade = v.trim_jet_fade * self.jet_used_kg / gas if gas > 0 else 0.0
+            f = self._jet_t * (1.0 - fade)
+            self.jet_used_kg += f / (v.trim_jet_isp_s * 9.80665) * dt
+            self.jet_open_s += dt
+            if self.jet_first_open_t is None:
+                self.jet_first_open_t = t
+        self.jet_f = f
+        return f
 
     def _eject_casing(self):
         """The landing exhaust has pushed the spent ascent casing out of the
@@ -294,8 +328,11 @@ class Plant:
             v.disturbance_torque_nm * dist_scale,
             0.0,
             v.roll_disturbance_torque_nm * dist_scale)
-        return torque_body + V3(
+        torque_body = torque_body + V3(
             self._gimbal_arm_m * fy_body, -self._gimbal_arm_m * fx_body, 0.0)
+        if self.jet_f:  # offset nozzle: F along +Z at x = arm -> torque about -Y
+            torque_body = torque_body + V3(0.0, -self.v.trim_jet_arm_m * self.jet_f, 0.0)
+        return torque_body
 
     def step(self, dt, gimbal_x_rad, gimbal_y_rad):
         """Advance one physics tick. gimbal_x_rad/gimbal_y_rad are the ACTUAL
@@ -308,6 +345,7 @@ class Plant:
         if (self._eject_kg > 0 and not self._ejected and
                 s.landing_ignite_t is not None and s.t >= s.landing_ignite_t):
             self._eject_casing()
+        jet = self._jet(s.t, dt) if self._jet_t else 0.0
         m, thrust = self.mass_and_thrust(s.t)
         # Inertia scales with instantaneous mass (simplification: fixed mass
         # distribution shape as propellant burns -- see vehicle.py's note on
@@ -322,7 +360,7 @@ class Plant:
         # torque_y = -L*Fx, that means Fy = T*sin(gimbalX), Fx = -T*sin(gimbalY).
         fx_body = -thrust * math.sin(gimbal_y_rad)
         fy_body = thrust * math.sin(gimbal_x_rad)
-        fz_body = thrust * math.cos(gimbal_x_rad) * math.cos(gimbal_y_rad)
+        fz_body = thrust * math.cos(gimbal_x_rad) * math.cos(gimbal_y_rad) + jet
         thrust_body = V3(fx_body, fy_body, fz_body)
         thrust_world = s.q.rotate(thrust_body)
 
@@ -375,7 +413,7 @@ class Plant:
 
         if self.ground is not None and self._near_ground(dt):
             return self._step_contact(
-                dt, m, thrust, inertia, thrust_world, drag_world, gravity_world,
+                dt, m, thrust + jet, inertia, thrust_world, drag_world, gravity_world,
                 self._torque_body(thrust, aero_torque_body, fx_body, fy_body),
                 gimbal_x_rad, gimbal_y_rad)
 

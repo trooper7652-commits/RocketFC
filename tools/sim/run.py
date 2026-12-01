@@ -32,6 +32,7 @@ import core
 import landing_outcome
 import plant as plant_mod
 import sensors as sensors_mod
+import trimjet
 import servo as servo_mod
 
 
@@ -74,6 +75,7 @@ def simulate(vcfg, mode="land", dll_path=None, seed=42, arm_t=2.6,
         pl.ground.set_slope(_rng.uniform(0.0, vcfg.ground_slope_max_deg),
                             _rng.uniform(0.0, 360.0))
     sm = sensors_mod.SensorModel(vcfg, seed=seed)
+    jet_law = trimjet.make_law(vcfg, snap)  # None unless a trim-jet law is set
     sv = servo_mod.GimbalServos(math.radians(vcfg.servo_slew_dps),
                                 vcfg.servo_lag_tau_s, snap["gimbalMaxRad"], dt)
 
@@ -264,6 +266,8 @@ def simulate(vcfg, mode="land", dll_path=None, seed=42, arm_t=2.6,
             legs_frac = (_ramp(t, legs_on_t + vcfg.legs_cut_s, vcfg.legs_swing_s)
                          if legs_on_t is not None else 0.0)
             pl.legs_frac = legs_frac
+            if jet_law is not None:
+                pl.jet_cmd = jet_law.cmd(t, out, s, fire_info["fire_t"] if fire_info else None)
             pl.step(dt, act_x, act_y)
 
             # Hop: after landing thrust starts, the rocket stopped falling
@@ -323,6 +327,8 @@ def simulate(vcfg, mode="land", dll_path=None, seed=42, arm_t=2.6,
                     "thrust_n": thrust_now,
                     "fire_landing": out["fire_landing"],
                     "legs_burn": out["legs_burn"],
+                    **({"jet_n": pl.jet_f, "jet_used_kg": pl.jet_used_kg}
+                       if jet_law is not None else {}),
                 })
 
             t += dt
@@ -380,6 +386,12 @@ def simulate(vcfg, mode="land", dll_path=None, seed=42, arm_t=2.6,
         summary["ground"] = pl.ground_summary()
         summary["contact_vspeed_mps"] = touchdown_speed
         summary["landing_outcome"] = landing_outcome.classify(summary, mode=mode)
+    if jet_law is not None:
+        summary.update({
+            "jet_used_kg": pl.jet_used_kg, "jet_open_s": pl.jet_open_s,
+            "jet_first_open_t": pl.jet_first_open_t,
+            "jet_before_apogee": (pl.jet_first_open_t is not None and (
+                pl.state.apogee_t is None or pl.jet_first_open_t < pl.state.apogee_t))})
     result = {"rows": rows, "events": events, "summary": summary}
     if record_inputs:
         result["inputs"] = inputs
